@@ -1,0 +1,144 @@
+import { Camera } from './camera/camera';
+import { KEY_DEBUG, KEY_RECORD, POSE_MODEL } from './config';
+import { INITIAL_CYCLE_STATE, stepCycle } from './core/cycleCounter';
+import type { CycleEvent } from './core/cycleCounter';
+import { primaryPerson } from './core/primaryPerson';
+import type { Frame } from './core/types';
+import { PoseDetector } from './detection/poseDetector';
+import { downloadRecording } from './recording/download';
+import { Recorder } from './recording/recorder';
+import { drawDebugPanel } from './render/debugPanel';
+import { Renderer } from './render/renderer';
+
+async function main(): Promise<void> {
+  const canvas = document.querySelector<HTMLCanvasElement>('#stage');
+  if (!canvas) throw new Error('Missing #stage canvas');
+  const renderer = new Renderer(canvas);
+  renderer.drawFullMessage(['Iniciando cámara y detector…']);
+
+  let camera: Camera;
+  try {
+    camera = await Camera.open();
+  } catch (error) {
+    console.error(error);
+    renderer.drawFullMessage(cameraErrorMessage(error));
+    return;
+  }
+
+  let detector: PoseDetector;
+  try {
+    detector = await PoseDetector.create();
+  } catch (error) {
+    console.error(error);
+    camera.stop();
+    renderer.drawFullMessage([
+      'No se pudo cargar el detector de poses.',
+      'Revisa la consola y recarga la página.',
+    ]);
+    return;
+  }
+
+  run(renderer, camera, detector);
+}
+
+function run(renderer: Renderer, camera: Camera, detector: PoseDetector): void {
+  const { video } = camera;
+  const recorder = new Recorder();
+  let debugVisible = false;
+  // Phase 1: a single player, the closest person. No game states yet.
+  let cycle = INITIAL_CYCLE_STATE;
+  let lastEvent: { event: CycleEvent; t: number } | null = null;
+
+  const saveRecording = (): void => {
+    const recording = recorder.stop();
+    if (recording) downloadRecording(recording, new Date());
+  };
+
+  const fail = (lines: readonly string[]): void => {
+    camera.stop();
+    // Do not lose what was recorded up to the failure.
+    saveRecording();
+    renderer.drawFullMessage(lines);
+  };
+
+  window.addEventListener('keydown', (event) => {
+    // Leave browser shortcuts such as Ctrl+R and Ctrl+D alone.
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === KEY_DEBUG) {
+      debugVisible = !debugVisible;
+    } else if (key === KEY_RECORD) {
+      if (recorder.isRecording) saveRecording();
+      else recorder.start(video.videoWidth, video.videoHeight);
+    }
+  });
+
+  camera.onLost(() => fail(['Se perdió la cámara.', 'Vuelve a conectarla y recarga la página.']));
+
+  camera.start((t) => {
+    // Video is drawn right before detecting so the skeleton matches the displayed frame.
+    renderer.drawVideo(video);
+    let frame: Frame;
+    try {
+      frame = { t, persons: detector.detect(video, t) };
+    } catch (error) {
+      console.error(error);
+      fail(['El detector de poses falló.', 'Recarga la página.']);
+      return;
+    }
+    recorder.add(frame);
+
+    const player = primaryPerson(frame.persons);
+    const step = player ? stepCycle(cycle, player, t) : null;
+    if (step) {
+      cycle = step.state;
+      if (step.event) lastEvent = { event: step.event, t };
+    }
+
+    const fps = camera.fps;
+    const inference = detector.stats;
+    renderer.drawCenterLine();
+    renderer.drawSkeletons(frame.persons);
+    renderer.drawCount(cycle.count, player);
+    renderer.drawHud({
+      cameraFps: fps.camera,
+      inferenceFps: inference?.fps ?? null,
+      inferenceMs: inference?.averageMs ?? null,
+      recording: recorder.isRecording
+        ? { durationMs: recorder.durationMs, frameCount: recorder.frameCount }
+        : null,
+    });
+    if (debugVisible) {
+      drawDebugPanel(renderer, {
+        model: POSE_MODEL,
+        width: video.videoWidth,
+        height: video.videoHeight,
+        nominalFps: camera.nominalFps,
+        processedFps: fps.processed,
+        inferenceMaxMs: inference?.maxMs ?? null,
+        persons: frame.persons,
+        step,
+        lastEvent: lastEvent && {
+          event: lastEvent.event,
+          secondsAgo: (t - lastEvent.t) / 1000,
+        },
+      });
+    }
+  });
+}
+
+function cameraErrorMessage(error: unknown): string[] {
+  const name = error instanceof DOMException ? error.name : '';
+  switch (name) {
+    case 'NotAllowedError':
+      return ['No hay permiso para usar la cámara.', 'Permítela en el navegador y recarga la página.'];
+    case 'NotFoundError':
+      return ['No se encontró ninguna cámara.', 'Conéctala y recarga la página.'];
+    case 'NotReadableError':
+      return ['La cámara está ocupada por otra aplicación.', 'Ciérrala y recarga la página.'];
+    default:
+      return ['No se pudo iniciar la cámara.', 'Revisa la consola y recarga la página.'];
+  }
+}
+
+void main();

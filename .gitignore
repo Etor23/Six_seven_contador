@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Copiado desde node_modules por scripts/copy-mediapipe-wasm.mjs
+public/mediapipe/wasm/
+*.local
+*.log
+.DS_Store

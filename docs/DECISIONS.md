@@ -1,0 +1,80 @@
+# Registro de decisiones — Contador 67
+
+Cada decisión incluye el porqué y qué haría falta para reabrirla.
+
+## D1. Web (TypeScript + Vite) en lugar de Python de escritorio
+- **Decisión:** app web que corre localmente en el navegador.
+- **Por qué:** el objetivo final es un juego de competencia que debe correr en cualquier laptop sin instalar nada y con buena interfaz y sonido. Con Python habría que reescribirlo después. Además, el hardware de desarrollo no tiene NVIDIA (ver D2).
+- **Se reabre si:** MediaPipe en navegador no logra detectar bien a 2 jugadores separados en las pruebas de la Fase 0.
+
+## D2. MediaPipe Pose Landmarker en lugar de YOLO-pose (Ultralytics)
+- **Decisión:** MediaPipe Tasks Vision, Pose Landmarker.
+- **Por qué:**
+  - La laptop (Ryzen 7 7735U + Radeon integrada) no tiene CUDA. YOLO correría solo en CPU (~15–20 fps). MediaPipe usa la GPU integrada desde el navegador.
+  - Ultralytics es **AGPL-3.0**, un riesgo si el juego se usa en eventos o se publica. MediaPipe es Apache 2.0.
+  - Da 33 puntos del cuerpo, cada uno con su visibilidad, que es justo lo que necesita el filtro de cara y torso.
+  - La ventaja de YOLO (personas encimadas, seguidor integrado) no aplica: los jugadores están separados y la identidad se decide por lado (D3).
+- **Se reabre si:** MediaPipe confunde a los jugadores o pierde puntos de forma sistemática.
+
+## D3. Identidad por lado de la pantalla, no por ID de seguimiento
+- **Decisión:** Jugador 1 = mitad izquierda, Jugador 2 = mitad derecha, con una línea central visible.
+- **Por qué:** los IDs de seguimiento se intercambian cuando las personas se acercan o se cruzan, y eso causaría que se roben conteos. Con solo 2 jugadores, el lado es más robusto y no necesita seguidor.
+- **Costo aceptado:** si alguien entra al lado de un jugador que salió antes del reinicio de 5 s, hereda el contador.
+
+## D4. Un six seven = ciclo completo (A → B → A)
+- **Decisión:** 2 cambios válidos de fase suman 1. No se cuenta cada cambio de manos.
+- **Por qué:** lo decidió el dueño del proyecto. Además, coincide con cómo se cuenta una repetición en la mayoría de los juegos 67 existentes.
+
+## D5. Elegibilidad = cara + torso completo (incluye caderas) + brazos
+- **Por qué:** los jugadores están de pie a unos metros, así que las caderas son visibles. Exigirlas hace el filtro más estricto y justo. Exigir nariz y ojos descarta a quien está de perfil o de espaldas.
+- **Se reabre si:** el escenario cambia a jugadores sentados.
+
+## D6. Zona de juego por tamaño mínimo
+- **Por qué:** sin este filtro, cualquier persona al fondo dispararía la regla de "más de 2 personas" y bloquearía el juego todo el tiempo.
+
+## D7. Una sola regla de anomalías con un solo reloj de 5 s
+- **Decisión:**
+  - `PLAYER_MISSING` y `BLOCKED` congelan ambos contadores.
+  - Si se resuelven antes de 5 s, se continúa.
+  - A los 5 s se reinicia la ronda completa (ambos contadores en 0).
+  - El reloj no se reinicia al pasar de una anomalía a la otra.
+- **Por qué:**
+  - Congelar evita que el jugador presente gane ventaja.
+  - Reiniciar la ronda completa es lo justo en una competencia (lo decidió el dueño).
+  - Un solo reloj evita que una situación mixta (una tercera persona que tapa a un jugador) se alargue para siempre.
+
+## D8. Cuenta regresiva 3-2-1 antes de contar
+- **Por qué:** sin ella, el primero que aparece en cámara empieza a sumar antes que el otro. Cuesta poco y prepara la versión de competencia.
+
+## D9. Sin framework de UI (sin React)
+- **Por qué:** el núcleo es un ciclo que dibuja en canvas cuadro por cuadro, y React no aporta nada ahí. Se puede agregar después para menús o un leaderboard.
+
+## D10. Grabar puntos del cuerpo, no video, para calibrar y probar
+- **Por qué:** es reproducible y ligero, permite ajustar umbrales en segundos y se convierte en pruebas automáticas. Además, no guarda imágenes de personas.
+
+## D11. Modelos y WASM servidos localmente
+- **Por qué:** el juego debe funcionar sin internet en un evento.
+
+## D12. Sin suavizado de la señal
+- **Por qué:** a 30 fps, cualquier filtro de promedio retrasa y aplana los picos del movimiento rápido. Del ruido se encarga el margen de tolerancia de los umbrales.
+
+## D13. Solo la mano de arriba necesita el codo doblado
+- **Decisión:** el filtro de codo se aplica al brazo cuya mano queda arriba en la fase nueva. El brazo de abajo puede estar recto.
+- **Por qué:** en las grabaciones reales de la Fase 0, durante el gesto la mano de arriba tiene el codo en ~50–60°, pero la de abajo queda casi recta (~165–175°). Exigir ambos codos doblados contaba 0 de 20 en la serie lenta. Con brazos rectos, la mano de arriba queda en ~175°, así que el filtro sigue descartándolos. Lo aprobó el dueño.
+- **Se reabre si:** aparecen falsos positivos con un brazo doblado y el otro recto.
+
+## D14. Fusión de poses duplicadas
+- **Decisión:** dos poses cuyo punto medio entre hombros está a menos de `DUPLICATE_MAX_DISTANCE × ancho de hombros` son la misma persona; se conserva la de mayor visibilidad mínima. Se aplica antes de la zona de juego. Se implementa en la Fase 2.
+- **Por qué:** con una sola persona, MediaPipe entregó a veces 2 o 3 poses encimadas, sobre todo al acercarse a la cámara, pero también de pie y con buena visibilidad, hasta 0.7 s seguidos. Sin fusionarlas, un jugador duplicado dispararía "falta jugador" o el bloqueo por más de 2 personas. Lo aprobó el dueño.
+- **Se reabre si:** dos jugadores reales quedan tan juntos que se fusionan.
+
+## D15. Telemetría de MediaPipe bloqueada
+- **Decisión:** `index.html` declara la CSP `connect-src 'self'`.
+- **Por qué:** `@mediapipe/tasks-vision` 1.2.x envía métricas de uso a `odml.pa.googleapis.com` y no tiene opción para apagarlo. El proyecto corre local y sin cuentas; la CSP impide cualquier conexión fuera del propio servidor. MediaPipe tolera el fallo y deja de intentarlo.
+- **Se reabre si:** hace falta conectarse a otro origen (por ejemplo, un leaderboard en línea).
+
+## Riesgos conocidos
+- **Desenfoque de movimiento y cámara a 30 fps:** los jugadores muy rápidos pueden quedar contados de menos. Se mitiga con luz frontal abundante, desactivando la compensación de poca luz de Windows y, a futuro, con una webcam de 60 fps.
+- **Caída a 15 fps con poca luz:** el programa siempre mide y muestra los fps reales y avisa si bajan de 25.
+- **Posición de la cámara:** si la laptop queda baja apuntando hacia arriba, las alturas de las muñecas se deforman. Se recomienda colocarla a la altura del pecho.
+- **Los Ryzen serie U bajan mucho de velocidad con batería:** probar siempre conectado a la corriente y en modo de máximo rendimiento.
