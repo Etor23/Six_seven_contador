@@ -18,6 +18,17 @@ export const MIN_POSE_DETECTION_CONFIDENCE = 0.5;
 export const MIN_POSE_PRESENCE_CONFIDENCE = 0.5;
 export const MIN_TRACKING_CONFIDENCE = 0.5;
 
+// --- Play zone and eligibility (SPEC §2–3) ---
+/** Two poses closer than this many shoulder widths are the same person (D14). */
+export const DUPLICATE_MAX_DISTANCE = 0.5;
+/** Smaller shoulders than this are someone in the background. */
+export const MIN_SHOULDER_WIDTH_PX = 80;
+/** Every required keypoint needs at least this visibility. */
+export const MIN_VISIBILITY = 0.6;
+/** Consecutive frames meeting / failing the requirements to become / stop being eligible. */
+export const ELIGIBILITY_ENTER_FRAMES = 5;
+export const ELIGIBILITY_EXIT_FRAMES = 10;
+
 // --- Six seven counting (SPEC §5) ---
 /** Dead-zone half width for the signal d, in shoulder widths. */
 export const HALF_THRESHOLD = 0.25;

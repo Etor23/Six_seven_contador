@@ -1,13 +1,13 @@
-import type { Frame, Keypoint, Person } from '../../src/core/types';
+import type { Frame, Keypoint, KeypointName, Person } from '../../src/core/types';
 
 /** Synthetic player: shoulders 200 px apart at y=300, hips at y=600. */
 export const SHOULDER_Y = 300;
 const ELBOW_Y = 420;
 const HIP_Y = 600;
-/** In the mirrored image the left side of the body is on the right of the screen. */
-const LEFT_X = 740;
-const RIGHT_X = 540;
-export const SHOULDER_WIDTH = LEFT_X - RIGHT_X;
+/** Facing the camera, the mirrored image shows the left side of the body on the left. */
+const LEFT_X = 540;
+const RIGHT_X = 740;
+export const SHOULDER_WIDTH = RIGHT_X - LEFT_X;
 /** Wrist height halfway between its extremes, and how far it moves up and down. */
 const WRIST_REST_Y = 470;
 const WRIST_AMPLITUDE = 90;
@@ -32,16 +32,16 @@ export function bentArmsPerson(leftWristY: number, rightWristY: number): Person 
   return {
     keypoints: {
       nose: point(640, 200),
-      leftEye: point(660, 185),
-      rightEye: point(620, 185),
+      leftEye: point(620, 185),
+      rightEye: point(660, 185),
       leftShoulder: point(LEFT_X, SHOULDER_Y),
       rightShoulder: point(RIGHT_X, SHOULDER_Y),
       leftElbow: point(LEFT_X, ELBOW_Y),
       rightElbow: point(RIGHT_X, ELBOW_Y),
-      leftWrist: point(LEFT_X + 40, leftWristY),
-      rightWrist: point(RIGHT_X - 40, rightWristY),
-      leftHip: point(LEFT_X - 20, HIP_Y),
-      rightHip: point(RIGHT_X + 20, HIP_Y),
+      leftWrist: point(LEFT_X - 40, leftWristY),
+      rightWrist: point(RIGHT_X + 40, rightWristY),
+      leftHip: point(LEFT_X + 20, HIP_Y),
+      rightHip: point(RIGHT_X - 20, HIP_Y),
     },
   };
 }
@@ -82,12 +82,14 @@ export interface SixSevenOptions {
 }
 
 /**
- * The real movement: start with the left hand up (phase A), alternate, and end back in A
- * after `cycles` full cycles. Then 1 s at rest.
+ * The real movement: 1 s standing still (so the player becomes eligible), then start with the
+ * left hand up (phase A), alternate, and end back in A after `cycles` full cycles. Then 1 s at
+ * rest. The movement starts at `start`.
  */
 export function sixSevenFrames(options: SixSevenOptions): Frame[] {
   const { cycles, cyclesPerSecond, fps = 30, start = 1000, samplingOffset = 0 } = options;
   const frameMs = 1000 / fps;
+  const leadIn = restFrames(start - 1000, 1000, fps);
   // N full periods plus a quarter, to come back to the top of phase A.
   const duration = ((cycles + 0.25) * 1000) / cyclesPerSecond;
   const frames: Frame[] = [];
@@ -100,7 +102,28 @@ export function sixSevenFrames(options: SixSevenOptions): Frame[] {
     );
     frames.push({ t: start + elapsed, persons: [person] });
   }
-  return [...frames, ...restFrames(frames[frames.length - 1]!.t + frameMs, 1000, fps)];
+  return [...leadIn, ...frames, ...restFrames(frames[frames.length - 1]!.t + frameMs, 1000, fps)];
+}
+
+/** A copy of `person` with every keypoint visibility multiplied, or only those listed. */
+export function withVisibility(
+  person: Person,
+  visibility: number,
+  names: readonly KeypointName[] = Object.keys(person.keypoints) as KeypointName[],
+): Person {
+  const keypoints = { ...person.keypoints };
+  for (const name of names) keypoints[name] = { ...keypoints[name], visibility };
+  return { keypoints };
+}
+
+/** A copy of `person` moved and scaled around the origin. */
+export function transformed(person: Person, scale: number, dx = 0, dy = 0): Person {
+  const keypoints = { ...person.keypoints };
+  for (const name of Object.keys(keypoints) as KeypointName[]) {
+    const point = keypoints[name];
+    keypoints[name] = { ...point, x: point.x * scale + dx, y: point.y * scale + dy };
+  }
+  return { keypoints };
 }
 
 export function restFrames(start: number, durationMs: number, fps = 30): Frame[] {

@@ -73,6 +73,16 @@ Cada decisión incluye el porqué y qué haría falta para reabrirla.
 - **Por qué:** `@mediapipe/tasks-vision` 1.2.x envía métricas de uso a `odml.pa.googleapis.com` y no tiene opción para apagarlo. El proyecto corre local y sin cuentas; la CSP impide cualquier conexión fuera del propio servidor. MediaPipe tolera el fallo y deja de intentarlo.
 - **Se reabre si:** hace falta conectarse a otro origen (por ejemplo, un leaderboard en línea).
 
+## D16. Una persona girada de tres cuartos sí cuenta
+- **Decisión:** no hay filtro de orientación para personas giradas. Quien hace el gesto girado ~30–50° cuenta.
+- **Por qué:** en la grabación de perfil (medio giro) MediaPipe dio visibilidad ~1.0 a nariz y ojos, así que el requisito de cara no la descartó. En 2D no hubo un umbral seguro: la proporción hombros/torso de esa grabación (~0.62–0.70) se traslapa con la de frente (≥ 0.67), y el mejor umbral dejaba 2 conteos y podía rechazar a alguien de frente. El dueño prefirió aceptar los giros parciales.
+- **Se reabre si:** hace falta excluir giros. La opción estudiada es usar la profundidad (z) de MediaPipe, que mide el giro directamente, pero cambia el formato de grabación.
+
+## D17. De espaldas se aceptan conteos falsos ocasionales
+- **Decisión:** no se agrega una regla de orientación para espaldas. La grabación de prueba de espaldas contó 2 en 23 s y la prueba acepta hasta 2.
+- **Por qué:** lo decidió el dueño: jugar de espaldas no es un caso real. La alternativa estudiada, que sería la que se aplicaría si se reabre, es marcar como no elegible a quien tenga los hombros invertidos en pantalla (hombro izquierdo a la derecha). En los datos separa limpio: de frente nunca pasa y de espaldas pasa en el 90% de los cuadros.
+- **Se reabre si:** los conteos de espaldas aparecen en juego real.
+
 ## Riesgos conocidos
 - **Desenfoque de movimiento y cámara a 30 fps:** los jugadores muy rápidos pueden quedar contados de menos. Se mitiga con luz frontal abundante, desactivando la compensación de poca luz de Windows y, a futuro, con una webcam de 60 fps.
 - **Caída a 15 fps con poca luz:** el programa siempre mide y muestra los fps reales y avisa si bajan de 25.

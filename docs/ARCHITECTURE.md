@@ -36,9 +36,10 @@ contador-67/
 │  ├─ core/
 │  │  ├─ types.ts           # Person, Keypoint, PlayerState, GameSnapshot, etc.
 │  │  ├─ geometry.ts        # ancho de hombros, ángulo de codo, punto medio
-│  │  ├─ primaryPerson.ts   # solo Fase 1: la persona más cercana; lo reemplaza sideAssignment
+│  │  ├─ primaryPerson.ts   # solo Fases 1–2: la persona elegible más cercana; lo reemplaza sideAssignment
 │  │  ├─ dedupe.ts          # fusión de poses duplicadas (D14)
 │  │  ├─ eligibility.ts     # requisito de cara y torso + histéresis de cuadros
+│  │  ├─ player.ts          # estado de un jugador: elegibilidad + ciclo (stepPlayer)
 │  │  ├─ playZone.ts        # filtro por tamaño mínimo
 │  │  ├─ sideAssignment.ts  # Jugador 1 = izquierda, Jugador 2 = derecha
 │  │  ├─ cycleCounter.ts    # máquina de estados del 6-7 por jugador
@@ -74,15 +75,16 @@ contador-67/
 | `t` | number. Timestamp en ms del cuadro, que viene de `requestVideoFrameCallback` |
 | `persons` | Person[] |
 
-**PlayerState** (uno por lado)
+**PlayerState** (uno por lado), en `core/player.ts`: `{ cycle, eligibility }`
 | Campo | Descripción |
 |---|---|
-| `count` | Six sevens acumulados en la ronda |
-| `phase` | `'A' \| 'B' \| null`: última fase válida |
-| `validSwitches` | Cambios válidos dentro del ciclo actual (0 o 1) |
-| `lastSwitchT` | Timestamp del último cambio válido |
-| `eligibleStreak` / `ineligibleStreak` | Contadores de cuadros para la histéresis |
-| `ineligibleReason` | Texto para el debug ("no se ve la cara", etc.) |
+| `cycle.count` | Six sevens acumulados en la ronda |
+| `cycle.phase` | `'A' \| 'B' \| null`: última fase válida |
+| `cycle.validSwitches` | Cambios válidos dentro del ciclo actual (0 o 1) |
+| `cycle.lastSwitchT` | Timestamp del último cambio válido (o de la entrada a la primera fase) |
+| `eligibility.eligible` | Si ya pasó el margen de cuadros |
+| `eligibility.eligibleStreak` / `ineligibleStreak` | Contadores de cuadros para la histéresis |
+| `eligibility.reason` | Motivo de no elegibilidad del cuadro actual (`absent`, `face`, `shoulders`, `hips`, `arms`); el debug lo muestra en español |
 
 **GameSnapshot**: lo que lee el renderer. Incluye el estado del juego, los dos `PlayerState`, los segundos restantes de la anomalía o de la cuenta regresiva, y el mensaje a mostrar.
 

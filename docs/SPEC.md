@@ -18,13 +18,18 @@ Las personas fuera de la zona se ignoran por completo: no cuentan para el límit
 
 ## 3. Elegibilidad (cara y torso visibles)
 Una persona es **elegible** si todos estos puntos tienen visibilidad ≥ `MIN_VISIBILITY`:
-- **Cara:** nariz, ojo izquierdo y ojo derecho. Esto también descarta a quien está de perfil o de espaldas.
+- **Cara:** nariz, ojo izquierdo y ojo derecho.
 - **Torso:** ambos hombros y ambas caderas.
 - **Brazos:** ambos codos y ambas muñecas, porque se necesitan para contar.
+
+Orientación: MediaPipe suele dar visibilidad alta a la cara aunque la persona esté girada o de espaldas, así que el requisito de cara **no** garantiza que la persona esté de frente.
+- Una persona **girada de tres cuartos** (~30–50°) que hace el gesto **sí cuenta** (D16).
+- **De espaldas** se aceptan conteos falsos ocasionales: en la grabación de prueba, 2 en 23 s (D17).
 
 Estabilidad (para evitar parpadeos):
 - Una persona **se vuelve elegible** cuando cumple los requisitos `ELIGIBILITY_ENTER_FRAMES` cuadros seguidos.
 - **Deja de ser elegible** cuando los incumple `ELIGIBILITY_EXIT_FRAMES` cuadros seguidos.
+- Los cuadros dentro de ese margen de salida (todavía elegible, pero sin cumplir los requisitos) se ignoran para el conteo.
 
 ## 4. Identidad de jugadores: por lado
 - Se dibuja una **línea vertical al centro** de la imagen mostrada (ya en espejo).

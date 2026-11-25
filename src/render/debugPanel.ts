@@ -1,4 +1,5 @@
 import type { CycleEvent, CycleStep, Phase } from '../core/cycleCounter';
+import type { EligibilityState, IneligibleReason } from '../core/eligibility';
 import { KEYPOINT_NAMES } from '../core/types';
 import type { KeypointName, Person } from '../core/types';
 import { formatFps } from './renderer';
@@ -12,7 +13,8 @@ export interface DebugData {
   processedFps: number | null;
   inferenceMaxMs: number | null;
   persons: readonly Person[];
-  /** Counting step of the player in this frame; null without a player. */
+  eligibility: EligibilityState;
+  /** Counting step of the player in this frame; null when not counting. */
   step: CycleStep | null;
   /** Last thing the counter did, kept so it stays readable for a moment. */
   lastEvent: { event: CycleEvent; secondsAgo: number } | null;
@@ -21,6 +23,14 @@ export interface DebugData {
 const PHASE_LABEL: Record<Phase, string> = {
   A: 'A (mano izquierda arriba)',
   B: 'B (mano derecha arriba)',
+};
+
+const REASON_LABEL: Record<IneligibleReason, string> = {
+  absent: 'no hay nadie en la zona de juego',
+  face: 'no se ve la cara',
+  shoulders: 'no se ven los hombros',
+  hips: 'no se ve la cadera',
+  arms: 'no se ven codos o muñecas',
 };
 
 const EVENT_LABEL: Record<CycleEvent, string> = {
@@ -51,12 +61,19 @@ export function drawDebugPanel(renderer: Renderer, data: DebugData): void {
   renderer.drawTextBox(lines, { x: 12, y: 96, size: 18, color: '#9fe8ff' });
 }
 
-function playerLines({ step, lastEvent }: DebugData): string[] {
-  if (!step) return ['Jugador: nadie'];
+function playerLines({ step, lastEvent, eligibility }: DebugData): string[] {
+  const { eligible, reason } = eligibility;
+  const status = eligible
+    ? reason
+      ? `sí (margen: ${REASON_LABEL[reason]})`
+      : 'sí'
+    : `no: ${reason ? REASON_LABEL[reason] : 'esperando cuadros seguidos'}`;
+  const header = [`Jugador (el más cercano), elegible: ${status}`];
+  if (!step) return header;
   const { state, d, zone, elbows } = step;
   const signed = (n: number): string => (n >= 0 ? '+' : '') + n.toFixed(2);
   return [
-    'Jugador (el más cercano):',
+    ...header,
     `  d: ${d === null ? '--' : signed(d)}   zona: ${zone ?? 'muerta'}`,
     `  fase: ${state.phase ? PHASE_LABEL[state.phase] : '--'}   cambios: ${state.validSwitches}/2`,
     `  codo izquierdo: ${Math.round(elbows.left)}°   codo derecho: ${Math.round(elbows.right)}°`,

@@ -1,8 +1,9 @@
 /// <reference types="node" />
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { INITIAL_CYCLE_STATE, stepCycle } from '../../src/core/cycleCounter';
 import type { CycleEvent } from '../../src/core/cycleCounter';
+import type { IneligibleReason } from '../../src/core/eligibility';
+import { INITIAL_PLAYER_STATE, stepPlayer } from '../../src/core/player';
 import { primaryPerson } from '../../src/core/primaryPerson';
 import type { Frame, Recording } from '../../src/core/types';
 
@@ -26,19 +27,27 @@ export function loadFixtures(): Fixture[] {
     });
 }
 
-/** Counts six sevens of the single (closest) person across the frames. */
-export function countFrames(frames: readonly Frame[]): {
+export interface ReplayResult {
   count: number;
   events: Partial<Record<CycleEvent, number>>;
-} {
-  let state = INITIAL_CYCLE_STATE;
-  const events: Partial<Record<CycleEvent, number>> = {};
+  /** Frames on which the player was not eligible, by reason. */
+  ineligibleFrames: Partial<Record<IneligibleReason, number>>;
+}
+
+/** Runs the single-player pipeline (Phases 1–2) over recorded frames. */
+export function countFrames(frames: readonly Frame[]): ReplayResult {
+  let state = INITIAL_PLAYER_STATE;
+  const events: ReplayResult['events'] = {};
+  const ineligibleFrames: ReplayResult['ineligibleFrames'] = {};
   for (const frame of frames) {
-    const person = primaryPerson(frame.persons);
-    if (!person) continue;
-    const step = stepCycle(state, person, frame.t);
+    const step = stepPlayer(state, primaryPerson(frame.persons), frame.t);
     state = step.state;
-    if (step.event) events[step.event] = (events[step.event] ?? 0) + 1;
+    const event = step.cycleStep?.event;
+    if (event) events[event] = (events[event] ?? 0) + 1;
+    const reason = state.eligibility.reason;
+    if (!state.eligibility.eligible && reason) {
+      ineligibleFrames[reason] = (ineligibleFrames[reason] ?? 0) + 1;
+    }
   }
-  return { count: state.count, events };
+  return { count: state.cycle.count, events, ineligibleFrames };
 }

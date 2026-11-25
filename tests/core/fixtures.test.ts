@@ -9,6 +9,17 @@ const UNCONFIRMED: Record<string, string> = {
     'the signal shows 30 regular cycles at ~2.9 per second (9.5 s–20.0 s); hand count pending recount',
 };
 
+/**
+ * Accepted exceptions to the default tolerance (±1, or exactly 0 when 0 is expected),
+ * as the highest count allowed, with the decision that allows it.
+ */
+const MAX_ALLOWED: Record<string, { max: number; why: string }> = {
+  'espalda_0.json': {
+    max: 2,
+    why: 'D17: from behind MediaPipe still reports a visible face; a few false counts are accepted',
+  },
+};
+
 const fixtures = loadFixtures();
 
 describe('real recordings (tests/fixtures)', () => {
@@ -17,11 +28,20 @@ describe('real recordings (tests/fixtures)', () => {
   });
 
   for (const fixture of fixtures) {
-    const reason = UNCONFIRMED[fixture.file];
-    const name = `${fixture.file} counts ${fixture.expected}${fixture.expected > 0 ? ' ± 1' : ''}`;
-    it.skipIf(reason !== undefined)(reason ? `${name} (skipped: ${reason})` : name, () => {
+    const skipReason = UNCONFIRMED[fixture.file];
+    const exception = MAX_ALLOWED[fixture.file];
+    const target = exception
+      ? `at most ${exception.max} (${exception.why})`
+      : `${fixture.expected}${fixture.expected > 0 ? ' ± 1' : ''}`;
+    const name = `${fixture.file} counts ${target}`;
+
+    it.skipIf(skipReason !== undefined)(skipReason ? `${name} (skipped: ${skipReason})` : name, () => {
       const { count } = countFrames(fixture.recording.frames);
-      // ROADMAP Phase 1: within ±1 of the hand count; straight arms and stretches exactly 0.
+      if (exception) {
+        expect(count).toBeLessThanOrEqual(exception.max);
+        return;
+      }
+      // ROADMAP: within ±1 of the hand count; straight arms and stretches exactly 0.
       const tolerance = fixture.expected === 0 ? 0 : 1;
       expect(Math.abs(count - fixture.expected)).toBeLessThanOrEqual(tolerance);
     });

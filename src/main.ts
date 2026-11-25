@@ -1,7 +1,7 @@
 import { Camera } from './camera/camera';
 import { KEY_DEBUG, KEY_RECORD, POSE_MODEL } from './config';
-import { INITIAL_CYCLE_STATE, stepCycle } from './core/cycleCounter';
 import type { CycleEvent } from './core/cycleCounter';
+import { INITIAL_PLAYER_STATE, stepPlayer } from './core/player';
 import { primaryPerson } from './core/primaryPerson';
 import type { Frame } from './core/types';
 import { PoseDetector } from './detection/poseDetector';
@@ -45,8 +45,8 @@ function run(renderer: Renderer, camera: Camera, detector: PoseDetector): void {
   const { video } = camera;
   const recorder = new Recorder();
   let debugVisible = false;
-  // Phase 1: a single player, the closest person. No game states yet.
-  let cycle = INITIAL_CYCLE_STATE;
+  // Phases 1–2: a single player, the closest eligible person. No game states yet.
+  let playerState = INITIAL_PLAYER_STATE;
   let lastEvent: { event: CycleEvent; t: number } | null = null;
 
   const saveRecording = (): void => {
@@ -89,17 +89,23 @@ function run(renderer: Renderer, camera: Camera, detector: PoseDetector): void {
     recorder.add(frame);
 
     const player = primaryPerson(frame.persons);
-    const step = player ? stepCycle(cycle, player, t) : null;
-    if (step) {
-      cycle = step.state;
-      if (step.event) lastEvent = { event: step.event, t };
-    }
+    const { state, cycleStep } = stepPlayer(playerState, player, t);
+    playerState = state;
+    if (cycleStep?.event) lastEvent = { event: cycleStep.event, t };
 
     const fps = camera.fps;
     const inference = detector.stats;
     renderer.drawCenterLine();
-    renderer.drawSkeletons(frame.persons);
-    renderer.drawCount(cycle.count, player);
+    if (debugVisible) {
+      // Duplicates, people in the background and anyone else: faint, only for debugging.
+      for (const person of frame.persons) {
+        if (person !== player) renderer.drawSkeleton(person, 'ignored');
+      }
+    }
+    if (player) {
+      renderer.drawSkeleton(player, state.eligibility.eligible ? 'player' : 'ineligible');
+    }
+    renderer.drawCount(state.cycle.count, player);
     renderer.drawHud({
       cameraFps: fps.camera,
       inferenceFps: inference?.fps ?? null,
@@ -117,7 +123,8 @@ function run(renderer: Renderer, camera: Camera, detector: PoseDetector): void {
         processedFps: fps.processed,
         inferenceMaxMs: inference?.maxMs ?? null,
         persons: frame.persons,
-        step,
+        eligibility: state.eligibility,
+        step: cycleStep,
         lastEvent: lastEvent && {
           event: lastEvent.event,
           secondsAgo: (t - lastEvent.t) / 1000,

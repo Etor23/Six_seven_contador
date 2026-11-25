@@ -35,10 +35,10 @@ Trabaja **una fase a la vez**. Una fase termina cuando cumple todos sus criterio
 - El debug muestra el motivo de no elegibilidad.
 
 **Criterios de aceptación**
-- [ ] Una persona de espaldas o de perfil no cuenta.
-- [ ] Si a una persona se le salen las caderas o la cara de cuadro, no cuenta.
-- [ ] Una persona al fondo se ignora.
-- [ ] Perder la elegibilidad a mitad del ciclo descarta el ciclo parcial y conserva el contador.
+- [x] ~~Una persona de espaldas o de perfil no cuenta.~~ Cambiado por decisión del dueño: girada de tres cuartos sí cuenta (D16); de espaldas cuenta casi nada, como máximo 2 en la grabación de prueba (D17).
+- [x] Si a una persona se le salen las caderas o la cara de cuadro, no cuenta. Grabaciones: sale-cadera 21 de 22, sale-cara 20 de 20, sale-medio-ciclo 7.
+- [ ] Una persona al fondo se ignora. Cubierto con pruebas sintéticas; **pendiente** de confirmar con una segunda persona real.
+- [x] Perder la elegibilidad a mitad del ciclo descarta el ciclo parcial y conserva el contador (pruebas sintéticas y sale-medio-ciclo).
 
 ## Fase 3 — Dos jugadores por lado
 - `sideAssignment`. Dos contadores independientes con su etiqueta "Jugador 1" o "Jugador 2".

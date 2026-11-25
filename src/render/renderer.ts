@@ -17,8 +17,16 @@ const BONES: readonly (readonly [KeypointName, KeypointName])[] = [
 ];
 
 const FONT = 'system-ui, sans-serif';
-const SKELETON_COLOR = '#3dffa2';
 const FAINT_ALPHA = 0.25;
+
+/** player: counting. ineligible: the player, but not counting now. ignored: outside the play zone. */
+export type SkeletonStyle = 'player' | 'ineligible' | 'ignored';
+
+const SKELETON_STYLES: Record<SkeletonStyle, { color: string; alpha: number }> = {
+  player: { color: '#3dffa2', alpha: 1 },
+  ineligible: { color: '#ff9f1c', alpha: 1 },
+  ignored: { color: '#b0b0b0', alpha: 0.4 },
+};
 const COUNT_SIZE = 120;
 
 export interface HudData {
@@ -73,8 +81,32 @@ export class Renderer {
     ctx.restore();
   }
 
-  drawSkeletons(persons: readonly Person[]): void {
-    for (const person of persons) this.drawSkeleton(person);
+  drawSkeleton(person: Person, style: SkeletonStyle): void {
+    const { color, alpha } = SKELETON_STYLES[style];
+    const { ctx } = this;
+    const { keypoints } = person;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = '#ffffff';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    for (const [from, to] of BONES) {
+      const a = keypoints[from];
+      const b = keypoints[to];
+      ctx.globalAlpha = alpha * alphaFor(Math.min(a.visibility, b.visibility));
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    for (const name of KEYPOINT_NAMES) {
+      const point = keypoints[name];
+      ctx.globalAlpha = alpha * alphaFor(point.visibility);
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   /** Big six seven counter above the player's head, or at the top center without a player. */
@@ -166,31 +198,6 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawSkeleton({ keypoints }: Person): void {
-    const { ctx } = this;
-    ctx.save();
-    ctx.strokeStyle = SKELETON_COLOR;
-    ctx.fillStyle = '#ffffff';
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    for (const [from, to] of BONES) {
-      const a = keypoints[from];
-      const b = keypoints[to];
-      ctx.globalAlpha = alphaFor(Math.min(a.visibility, b.visibility));
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-    }
-    for (const name of KEYPOINT_NAMES) {
-      const point = keypoints[name];
-      ctx.globalAlpha = alphaFor(point.visibility);
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
 }
 
 function alphaFor(visibility: number): number {
