@@ -11,25 +11,24 @@ export const LOW_FPS_WARNING = 25;
 export const MAX_CAPTURE_OFFSET_MS = 1000;
 
 // --- Detection ---
-/** Switch to 'lite' if inference drops below 30 fps with 3 people. */
+/** Switch to 'lite' if inference drops below 30 fps. */
 export const POSE_MODEL: 'full' | 'lite' = 'full';
-export const NUM_POSES = 3;
+/** A single player (D18). */
+export const NUM_POSES = 1;
 export const MIN_POSE_DETECTION_CONFIDENCE = 0.5;
 export const MIN_POSE_PRESENCE_CONFIDENCE = 0.5;
 export const MIN_TRACKING_CONFIDENCE = 0.5;
 
-// --- Play zone and eligibility (SPEC §2–3) ---
+// --- Person and eligibility (SPEC §2–3) ---
 /** Two poses closer than this many shoulder widths are the same person (D14). */
 export const DUPLICATE_MAX_DISTANCE = 0.5;
-/** Smaller shoulders than this are someone in the background. */
-export const MIN_SHOULDER_WIDTH_PX = 80;
 /** Every required keypoint needs at least this visibility. */
 export const MIN_VISIBILITY = 0.6;
 /** Consecutive frames meeting / failing the requirements to become / stop being eligible. */
 export const ELIGIBILITY_ENTER_FRAMES = 5;
 export const ELIGIBILITY_EXIT_FRAMES = 10;
 
-// --- Six seven counting (SPEC §5) ---
+// --- Six seven counting (SPEC §4) ---
 /** Dead-zone half width for the signal d, in shoulder widths. */
 export const HALF_THRESHOLD = 0.25;
 /** Elbow angle range (shoulder–elbow–wrist) of the raised arm. The lowered arm may be straight. */
@@ -40,6 +39,10 @@ export const WRIST_ABOVE_SHOULDER_MAX = 0.75;
 /** Shortest and longest accepted time between two valid phase switches. */
 export const HALF_CYCLE_MIN_MS = 50;
 export const HALF_CYCLE_MAX_MS = 1000;
+
+// --- Counter reset (SPEC §5) ---
+/** With nobody in front of the camera for this long, the counter goes back to 0 (D19). */
+export const ABSENT_RESET_MS = 5000;
 
 // --- Measurement ---
 /** Sliding window used by the fps meters. */
@@ -52,3 +55,5 @@ export const SKELETON_SOLID_VISIBILITY = 0.6;
 // --- Keyboard ---
 export const KEY_DEBUG = 'd';
 export const KEY_RECORD = 'r';
+/** Space bar: puts the counter back to 0. */
+export const KEY_RESET = ' ';

@@ -1,19 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DUPLICATE_MAX_DISTANCE, MIN_SHOULDER_WIDTH_PX } from '../../src/config';
+import { DUPLICATE_MAX_DISTANCE } from '../../src/config';
 import { dedupe, isDuplicate, minVisibility } from '../../src/core/dedupe';
-import { isBigEnough } from '../../src/core/playZone';
 import { primaryPerson } from '../../src/core/primaryPerson';
 import { restingPerson, SHOULDER_WIDTH, transformed, withVisibility } from './synthetic';
 
 const player = restingPerson();
-
-describe('play zone: minimum size', () => {
-  it('keeps a player close enough and drops someone in the background', () => {
-    expect(isBigEnough(player)).toBe(true);
-    const scale = (MIN_SHOULDER_WIDTH_PX - 1) / SHOULDER_WIDTH;
-    expect(isBigEnough(transformed(player, scale))).toBe(false);
-  });
-});
 
 describe('dedupe (D14)', () => {
   it('two poses on almost the same spot are one person', () => {
@@ -21,7 +12,7 @@ describe('dedupe (D14)', () => {
     expect(isDuplicate(player, ghost)).toBe(true);
   });
 
-  it('two players side by side are not duplicates', () => {
+  it('two people side by side are not duplicates', () => {
     const neighbour = transformed(player, 1, SHOULDER_WIDTH * 1.2);
     expect(isDuplicate(player, neighbour)).toBe(false);
   });
@@ -35,8 +26,7 @@ describe('dedupe (D14)', () => {
   it('keeps the most visible pose of a group and every separate person', () => {
     const ghost = withVisibility(transformed(player, 0.5, 330, 120), 0.3);
     const neighbour = transformed(player, 1, 400);
-    const result = dedupe([ghost, player, neighbour]);
-    expect(result).toEqual([player, neighbour]);
+    expect(dedupe([ghost, player, neighbour])).toEqual([player, neighbour]);
     expect(minVisibility(ghost)).toBe(0.3);
   });
 
@@ -46,19 +36,18 @@ describe('dedupe (D14)', () => {
   });
 });
 
-describe('primaryPerson (single player, Phases 1–2)', () => {
-  it('is null without persons in the play zone', () => {
+describe('primaryPerson (D18)', () => {
+  it('is null when nobody is detected', () => {
     expect(primaryPerson([])).toBeNull();
-    expect(primaryPerson([transformed(player, 0.3)])).toBeNull();
   });
 
-  it('prefers the closest person that meets the requirements', () => {
-    const closeButTurned = withVisibility(transformed(player, 1.5, -900), 0.2, ['nose']);
-    expect(primaryPerson([closeButTurned, player])).toBe(player);
-  });
-
-  it('falls back to the closest person to show why it does not count', () => {
+  it('is the only person detected, even if it does not meet the requirements', () => {
     const turned = withVisibility(player, 0.2, ['nose']);
     expect(primaryPerson([turned])).toBe(turned);
+  });
+
+  it('with several poses (older recordings), picks the closest one, not a small phantom', () => {
+    const phantom = transformed(player, 0.3, 900);
+    expect(primaryPerson([phantom, player])).toBe(player);
   });
 });

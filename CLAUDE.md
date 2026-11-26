@@ -1,6 +1,6 @@
 # Contador 67 (Six Seven)
 
-App web que usa la webcam para detectar a **exactamente 2 jugadores** de pie y contar, por separado, cuántos "six seven" (gesto 6-7) hace cada uno. Es la base de un futuro juego de competencia; **por ahora solo detecta y cuenta**.
+App web que usa la webcam para detectar a **una sola persona** de pie y contar cuántos "six seven" (gesto 6-7) hace, con un contador arriba de su cabeza. **Solo detecta y cuenta.**
 
 Lee estos documentos antes de implementar algo:
 - `docs/SPEC.md`: reglas funcionales (qué debe hacer). Es la fuente de verdad.
@@ -10,8 +10,8 @@ Lee estos documentos antes de implementar algo:
 
 ## Stack
 - **TypeScript (strict) + Vite**, sin framework de UI (nada de React/Vue por ahora).
-- **@mediapipe/tasks-vision → Pose Landmarker** (modelo `full`, delegate `GPU`, `runningMode: VIDEO`, `numPoses: 3`).
-- **Canvas 2D** para video, esqueletos, línea central, contadores y mensajes.
+- **@mediapipe/tasks-vision → Pose Landmarker** (modelo `full`, delegate `GPU`, `runningMode: VIDEO`, `numPoses: 1`).
+- **Canvas 2D** para video, esqueleto, contador y mensajes.
 - **Vitest** para la lógica pura.
 - Sin backend, sin base de datos, sin cuentas. Todo corre local en el navegador.
 - Navegadores de referencia: Chrome y Edge de escritorio.
@@ -20,11 +20,14 @@ Lee estos documentos antes de implementar algo:
 - Laptop con AMD Ryzen 7 7735U, GPU integrada Radeon (sin NVIDIA/CUDA), 16 GB RAM.
 - Webcam **1280x720 a 30 fps**. La cámara, no la CPU, es el cuello de botella: el desenfoque de movimiento y la posible caída a 15 fps con poca luz son riesgos reales. Siempre muestra los fps medidos.
 
-## Comandos (crearlos en la Fase 0)
+## Comandos
 - `npm run dev`: servidor de desarrollo.
 - `npm run build`: build de producción.
 - `npm test`: Vitest.
 - `npm run typecheck`: `tsc --noEmit`.
+
+## Teclas
+- `D`: panel debug. `R`: grabar / descargar el JSON de puntos. Barra espaciadora: contador a 0.
 
 ## Reglas de trabajo
 - **La lógica es pura:** `src/core/**` no puede importar nada del DOM, de MediaPipe ni de la cámara. Recibe datos normalizados y devuelve estado. Todo lo de `core` lleva pruebas.
@@ -37,7 +40,7 @@ Lee estos documentos antes de implementar algo:
 - Si una regla de `SPEC.md` es ambigua o choca con la realidad (rendimiento, precisión), **pregunta antes de inventar comportamiento**.
 
 ## Fuera de alcance (no implementar)
+- Más de una persona (D18).
 - Reconocimiento de gestos estáticos (puño, palma, etc.).
 - Reconocimiento facial / reidentificación de personas.
-- Tiempo límite de ronda, ganador, sonido, leaderboard (vienen después, ver ROADMAP).
-- Más de 2 jugadores.
+- Tiempo límite, ganador, sonido, leaderboard (ver ROADMAP, "Después").

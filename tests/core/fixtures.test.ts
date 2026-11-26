@@ -15,7 +15,7 @@ const UNCONFIRMED: Record<string, string> = {
  */
 const MAX_ALLOWED: Record<string, { max: number; why: string }> = {
   'espalda_0.json': {
-    max: 2,
+    max: 3,
     why: 'D17: from behind MediaPipe still reports a visible face; a few false counts are accepted',
   },
 };

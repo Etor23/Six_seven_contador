@@ -1,13 +1,14 @@
 import { Camera } from './camera/camera';
-import { KEY_DEBUG, KEY_RECORD, POSE_MODEL } from './config';
+import { KEY_DEBUG, KEY_RECORD, KEY_RESET, POSE_MODEL } from './config';
 import type { CycleEvent } from './core/cycleCounter';
-import { INITIAL_PLAYER_STATE, stepPlayer } from './core/player';
+import { autoResetInMs, INITIAL_SESSION, resetCount, stepSession } from './core/session';
 import { primaryPerson } from './core/primaryPerson';
 import type { Frame } from './core/types';
 import { PoseDetector } from './detection/poseDetector';
 import { downloadRecording } from './recording/download';
 import { Recorder } from './recording/recorder';
 import { drawDebugPanel } from './render/debugPanel';
+import { guideMessage } from './render/guide';
 import { Renderer } from './render/renderer';
 
 async function main(): Promise<void> {
@@ -45,8 +46,8 @@ function run(renderer: Renderer, camera: Camera, detector: PoseDetector): void {
   const { video } = camera;
   const recorder = new Recorder();
   let debugVisible = false;
-  // Phases 1–2: a single player, the closest eligible person. No game states yet.
-  let playerState = INITIAL_PLAYER_STATE;
+  // A single player (D18): counter plus the reset rules.
+  let session = INITIAL_SESSION;
   let lastEvent: { event: CycleEvent; t: number } | null = null;
 
   const saveRecording = (): void => {
@@ -70,6 +71,10 @@ function run(renderer: Renderer, camera: Camera, detector: PoseDetector): void {
     } else if (key === KEY_RECORD) {
       if (recorder.isRecording) saveRecording();
       else recorder.start(video.videoWidth, video.videoHeight);
+    } else if (key === KEY_RESET) {
+      event.preventDefault();
+      session = resetCount(session);
+      lastEvent = null;
     }
   });
 
@@ -89,23 +94,27 @@ function run(renderer: Renderer, camera: Camera, detector: PoseDetector): void {
     recorder.add(frame);
 
     const player = primaryPerson(frame.persons);
-    const { state, cycleStep } = stepPlayer(playerState, player, t);
-    playerState = state;
+    const step = stepSession(session, player, t);
+    session = step.state;
+    const { cycleStep } = step;
     if (cycleStep?.event) lastEvent = { event: cycleStep.event, t };
+    if (step.autoReset) lastEvent = null;
+    const { eligibility, cycle } = session.player;
 
     const fps = camera.fps;
     const inference = detector.stats;
-    renderer.drawCenterLine();
     if (debugVisible) {
-      // Duplicates, people in the background and anyone else: faint, only for debugging.
+      // Any other pose (a merged duplicate): faint, only for debugging.
       for (const person of frame.persons) {
         if (person !== player) renderer.drawSkeleton(person, 'ignored');
       }
     }
     if (player) {
-      renderer.drawSkeleton(player, state.eligibility.eligible ? 'player' : 'ineligible');
+      renderer.drawSkeleton(player, eligibility.eligible ? 'player' : 'ineligible');
+      renderer.drawCount(cycle.count, player);
     }
-    renderer.drawCount(state.cycle.count, player);
+    const guide = guideMessage(player !== null, eligibility);
+    if (guide) renderer.drawGuide(guide);
     renderer.drawHud({
       cameraFps: fps.camera,
       inferenceFps: inference?.fps ?? null,
@@ -123,8 +132,9 @@ function run(renderer: Renderer, camera: Camera, detector: PoseDetector): void {
         processedFps: fps.processed,
         inferenceMaxMs: inference?.maxMs ?? null,
         persons: frame.persons,
-        eligibility: state.eligibility,
+        eligibility,
         step: cycleStep,
+        autoResetInMs: autoResetInMs(session, t),
         lastEvent: lastEvent && {
           event: lastEvent.event,
           secondsAgo: (t - lastEvent.t) / 1000,

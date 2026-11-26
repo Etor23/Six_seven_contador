@@ -3,42 +3,32 @@
 Fuente de verdad del comportamiento. Los valores numéricos concretos están en `ARCHITECTURE.md` → "Parámetros iniciales" y se calibran con datos reales.
 
 ## 1. Escenario de uso
-- 2 jugadores **de pie**, uno junto al otro, a unos **2–3 m** de la cámara.
+- **Una sola persona** de pie frente a la cámara (D18). No hay otras personas detrás.
+- Distancia: la que permita ver de la cabeza a la cadera con los brazos en movimiento. Las grabaciones de prueba se hicieron a ~1.3 m.
 - La laptop se coloca aproximadamente a la **altura del pecho** y con luz frontal abundante.
-- La imagen se muestra **en espejo** (como un espejo real) para que cada jugador se vea de su lado.
+- La imagen se muestra **en espejo** (como un espejo real).
 
-## 2. Zona de juego
-Antes de todo, se **fusionan los duplicados**: a veces el detector entrega dos poses para la misma persona, casi en el mismo lugar. Si el punto medio entre hombros de dos poses está a menos de `DUPLICATE_MAX_DISTANCE × ancho de hombros` (el mayor de los dos), son la misma persona y se conserva la de mayor visibilidad mínima. Ver D14.
-
-Solo cuentan las personas que están **dentro de la zona de juego**:
-1. **Tamaño mínimo:** el ancho de hombros en píxeles debe superar `MIN_SHOULDER_WIDTH_PX`. Esto descarta a quien pasa al fondo.
-2. **Elegibilidad** (sección 3).
-
-Las personas fuera de la zona se ignoran por completo: no cuentan para el límite de 2 jugadores ni para nada más. Se pueden dibujar tenues en modo debug.
+## 2. La persona
+- El detector busca **una sola pose** (`numPoses: 1`). Esa es la persona que cuenta.
+- Si llegan varias poses (las grabaciones hechas antes de D18 buscaban 3), primero se **fusionan los duplicados**: dos poses cuyo punto medio entre hombros está a menos de `DUPLICATE_MAX_DISTANCE × ancho de hombros` son la misma persona y se conserva la de mayor visibilidad mínima (D14). Luego se toma la más grande.
 
 ## 3. Elegibilidad (cara y torso visibles)
-Una persona es **elegible** si todos estos puntos tienen visibilidad ≥ `MIN_VISIBILITY`:
+La persona es **elegible** si todos estos puntos tienen visibilidad ≥ `MIN_VISIBILITY`:
 - **Cara:** nariz, ojo izquierdo y ojo derecho.
 - **Torso:** ambos hombros y ambas caderas.
 - **Brazos:** ambos codos y ambas muñecas, porque se necesitan para contar.
 
 Orientación: MediaPipe suele dar visibilidad alta a la cara aunque la persona esté girada o de espaldas, así que el requisito de cara **no** garantiza que la persona esté de frente.
 - Una persona **girada de tres cuartos** (~30–50°) que hace el gesto **sí cuenta** (D16).
-- **De espaldas** se aceptan conteos falsos ocasionales: en la grabación de prueba, 2 en 23 s (D17).
+- **De espaldas** se aceptan conteos falsos ocasionales: en la grabación de prueba, 2–3 en 23 s (D17).
 
 Estabilidad (para evitar parpadeos):
-- Una persona **se vuelve elegible** cuando cumple los requisitos `ELIGIBILITY_ENTER_FRAMES` cuadros seguidos.
+- La persona **se vuelve elegible** cuando cumple los requisitos `ELIGIBILITY_ENTER_FRAMES` cuadros seguidos.
 - **Deja de ser elegible** cuando los incumple `ELIGIBILITY_EXIT_FRAMES` cuadros seguidos.
 - Los cuadros dentro de ese margen de salida (todavía elegible, pero sin cumplir los requisitos) se ignoran para el conteo.
+- Solo se cuenta mientras la persona es elegible. No hay cuenta regresiva: empieza a contar en cuanto es elegible (D19).
 
-## 4. Identidad de jugadores: por lado
-- Se dibuja una **línea vertical al centro** de la imagen mostrada (ya en espejo).
-- **Jugador 1** es la persona elegible cuyo punto medio entre hombros cae en la **mitad izquierda** de la pantalla. **Jugador 2**, en la **mitad derecha**.
-- No se usan IDs de seguimiento para decidir quién es quién.
-- Si hay **2 personas elegibles en el mismo lado**, al otro lado le falta su jugador y se trata como "falta jugador" (sección 6).
-- Limitación aceptada: si un jugador sale y otra persona entra en su lado antes de que se reinicie la ronda, el que llega hereda el contador.
-
-## 5. Conteo del six seven (por jugador)
+## 4. Conteo del six seven
 ### Señal
 `d = (y_muñeca_derecha − y_muñeca_izquierda) / ancho_de_hombros`
 (en coordenadas de imagen, donde y crece hacia abajo). Normalizar por el ancho de hombros hace que la medida no dependa de qué tan lejos esté la persona.
@@ -61,39 +51,26 @@ Estabilidad (para evitar parpadeos):
 Si un cuadro no pasa los filtros, se ignora para el conteo. Ese cuadro **no** reinicia el ciclo por sí solo; el ciclo se reinicia por tiempo (filtro 3) o al perder la elegibilidad.
 
 ### Reinicio del ciclo (no del contador)
-El ciclo parcial en curso se descarta cuando:
-- el jugador pierde la elegibilidad, o
-- el juego entra a un estado congelado (sección 6).
+Al perder la elegibilidad se descarta el ciclo parcial en curso. El contador acumulado **no** se toca.
 
-El contador acumulado **no** se toca en ninguno de los dos casos.
+## 5. Reinicio del contador (D19)
+- **Automático:** si **no hay nadie** frente a la cámara durante `ABSENT_RESET_MS` (5 s) seguidos, el contador vuelve a 0. Así la siguiente persona empieza de cero.
+  - Si la persona regresa antes de 5 s, conserva su cuenta.
+  - Una persona que está pero no es elegible (por ejemplo, se le salió la cadera) **no** cuenta como ausente: no hay reinicio.
+- **Manual:** la **barra espaciadora** pone el contador en 0 en cualquier momento. La persona sigue elegible y puede seguir contando sin esperar.
 
-## 6. Estados del juego
-| Estado | Condición de entrada | Comportamiento | Mensaje en pantalla |
-|---|---|---|---|
-| `WAITING` | Inicio, o tras un reinicio, con menos de 2 jugadores válidos (uno por lado) | No cuenta | "Esperando jugadores" + qué lado falta |
-| `COUNTDOWN` | 2 jugadores válidos, uno por lado | Cuenta regresiva de `COUNTDOWN_MS`. Si se rompe la condición, vuelve a `WAITING` | "3… 2… 1…" |
-| `PLAYING` | Termina la cuenta regresiva | Cada jugador suma su conteo | Contadores |
-| `PLAYER_MISSING` | En `PLAYING`, un lado se queda sin jugador elegible | **Congela ambos contadores** | "Falta Jugador N — reinicio en X s" |
-| `BLOCKED` | Más de 2 personas en la zona de juego durante `BLOCK_CONFIRM_MS` seguidos | **Congela ambos contadores**, no cuenta | "Solo se permiten 2 jugadores" |
-
-### Regla única de anomalías
-- Una **anomalía** es estar en `PLAYER_MISSING` o en `BLOCKED`.
-- Hay **un solo reloj de anomalía**. Arranca con la primera anomalía y **no** se reinicia si se pasa de una anomalía a la otra.
-- Si la anomalía se resuelve antes de `ANOMALY_TIMEOUT_MS` (5 s), el juego vuelve a `PLAYING` y **los contadores siguen donde estaban**.
-- Si dura `ANOMALY_TIMEOUT_MS` o más, se **reinicia la ronda**: ambos contadores en 0 y el estado pasa a `WAITING`.
-- Si hay más de 2 personas en la zona durante `WAITING` o `COUNTDOWN`, se muestra el aviso de bloqueo y no se avanza. Ahí no hay contadores que reiniciar.
-- Prioridad del mensaje: si se cumplen las dos condiciones a la vez, se muestra `BLOCKED`.
-
-## 7. Interfaz (mínima por ahora)
-- Video en espejo a pantalla completa, con la línea central.
-- Sobre cada jugador: su esqueleto, la etiqueta "Jugador 1" o "Jugador 2" y su contador grande.
-- Al centro arriba: el mensaje del estado actual.
-- **Panel debug** (se activa y desactiva con una tecla, por ejemplo `D`):
+## 6. Interfaz
+- Video en espejo a pantalla completa.
+- Sobre la persona: su esqueleto (verde si cuenta, naranja si no es elegible) y su **contador grande arriba de la cabeza**.
+- **Mensajes guía** (abajo al centro):
+  - Sin nadie: "Colócate frente a la cámara" (sin contador).
+  - Persona no elegible: el contador queda visible y el mensaje dice qué corregir: cara, hombros, cadera, o brazos y manos.
+  - Mientras cuenta, o durante los márgenes de cuadros: sin mensaje.
+- **Panel debug** (tecla `D`):
   - fps de la cámara (cuadros reales que llegan) y fps de la inferencia.
-  - Por jugador: valor de `d`, fase actual, ángulos de codo, motivo de no elegibilidad si aplica.
-  - Personas fuera de la zona dibujadas tenues.
-- **Grabación de puntos** (se activa con una tecla, por ejemplo `R`): graba las personas normalizadas de cada cuadro y descarga un JSON al detenerla. Sirve para calibrar y para las pruebas (ver ARCHITECTURE).
+  - Valor de `d`, fase actual, ángulos de codo, último evento del conteo, motivo de no elegibilidad y tiempo restante para el reinicio automático.
+- **Grabación de puntos** (tecla `R`): graba las personas normalizadas de cada cuadro y descarga un JSON al detenerla. Sirve para calibrar y para las pruebas (ver ARCHITECTURE).
 - Aviso visible si los fps de la cámara caen por debajo de 25: "Poca luz o cámara lenta: el conteo puede fallar".
 
-## 8. Fuera de alcance por ahora
-Gestos estáticos, reconocimiento facial, tiempo límite, ganador, sonido, leaderboard, más de 2 jugadores, móviles.
+## 7. Fuera de alcance por ahora
+Gestos estáticos, reconocimiento facial, más de una persona, tiempo límite, ganador, sonido, leaderboard, móviles.

@@ -19,7 +19,7 @@ const BONES: readonly (readonly [KeypointName, KeypointName])[] = [
 const FONT = 'system-ui, sans-serif';
 const FAINT_ALPHA = 0.25;
 
-/** player: counting. ineligible: the player, but not counting now. ignored: outside the play zone. */
+/** player: counting. ineligible: the player, but not counting now. ignored: any other pose (debug). */
 export type SkeletonStyle = 'player' | 'ineligible' | 'ignored';
 
 const SKELETON_STYLES: Record<SkeletonStyle, { color: string; alpha: number }> = {
@@ -68,17 +68,15 @@ export class Renderer {
     this.ctx.restore();
   }
 
-  drawCenterLine(): void {
-    const { ctx, canvas } = this;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([16, 12]);
-    ctx.beginPath();
-    ctx.moveTo(canvas.width / 2, 0);
-    ctx.lineTo(canvas.width / 2, canvas.height);
-    ctx.stroke();
-    ctx.restore();
+  /** Guide for the player, centered above the bottom edge (above the low-fps warning). */
+  drawGuide(message: string): void {
+    this.drawTextBox([message], {
+      x: this.canvas.width / 2,
+      y: this.canvas.height - 140,
+      size: 34,
+      color: '#ffffff',
+      align: 'center',
+    });
   }
 
   drawSkeleton(person: Person, style: SkeletonStyle): void {
@@ -109,17 +107,12 @@ export class Renderer {
     ctx.restore();
   }
 
-  /** Big six seven counter above the player's head, or at the top center without a player. */
-  drawCount(count: number, player: Person | null): void {
-    const { ctx, canvas } = this;
-    let x = canvas.width / 2;
-    let y = COUNT_SIZE * 0.2;
-    if (player) {
-      const k = player.keypoints;
-      const shoulders = midpoint(k.leftShoulder, k.rightShoulder);
-      x = shoulders.x;
-      y = Math.max(y, k.nose.y - shoulderWidth(player) * 0.6 - COUNT_SIZE);
-    }
+  /** Big six seven counter above the player's head. */
+  drawCount(count: number, player: Person): void {
+    const { ctx } = this;
+    const k = player.keypoints;
+    const x = midpoint(k.leftShoulder, k.rightShoulder).x;
+    const y = Math.max(COUNT_SIZE * 0.2, k.nose.y - shoulderWidth(player) * 0.6 - COUNT_SIZE);
     ctx.save();
     ctx.font = `800 ${COUNT_SIZE}px ${FONT}`;
     ctx.textAlign = 'center';

@@ -1,7 +1,5 @@
 import { dedupe } from './dedupe';
-import { eligibilityIssue } from './eligibility';
 import { shoulderWidth } from './geometry';
-import { isBigEnough } from './playZone';
 import type { Person } from './types';
 
 /** The person with the widest shoulders, i.e. the closest one. */
@@ -14,11 +12,10 @@ export function widest(persons: readonly Person[]): Person | null {
 }
 
 /**
- * Phases 1–2 only (single player): duplicates merged, background people ignored, and among the
- * rest the closest one that meets the requirements, or else the closest one. Replaced by side
- * assignment in Phase 3.
+ * The single player (D18). Live, the detector returns at most one pose; older recordings were
+ * made with up to three, so duplicates are merged and the closest person is chosen. Small
+ * phantom poses are never preferred over the real, bigger one.
  */
 export function primaryPerson(persons: readonly Person[]): Person | null {
-  const candidates = dedupe(persons).filter(isBigEnough);
-  return widest(candidates.filter((person) => eligibilityIssue(person) === null)) ?? widest(candidates);
+  return widest(dedupe(persons));
 }

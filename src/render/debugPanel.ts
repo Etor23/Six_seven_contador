@@ -14,6 +14,8 @@ export interface DebugData {
   inferenceMaxMs: number | null;
   persons: readonly Person[];
   eligibility: EligibilityState;
+  /** Time left before the automatic reset, or null when it is not pending. */
+  autoResetInMs: number | null;
   /** Counting step of the player in this frame; null when not counting. */
   step: CycleStep | null;
   /** Last thing the counter did, kept so it stays readable for a moment. */
@@ -26,7 +28,7 @@ const PHASE_LABEL: Record<Phase, string> = {
 };
 
 const REASON_LABEL: Record<IneligibleReason, string> = {
-  absent: 'no hay nadie en la zona de juego',
+  absent: 'no hay nadie frente a la cámara',
   face: 'no se ve la cara',
   shoulders: 'no se ven los hombros',
   hips: 'no se ve la cadera',
@@ -61,14 +63,17 @@ export function drawDebugPanel(renderer: Renderer, data: DebugData): void {
   renderer.drawTextBox(lines, { x: 12, y: 96, size: 18, color: '#9fe8ff' });
 }
 
-function playerLines({ step, lastEvent, eligibility }: DebugData): string[] {
+function playerLines({ step, lastEvent, eligibility, autoResetInMs }: DebugData): string[] {
   const { eligible, reason } = eligibility;
   const status = eligible
     ? reason
       ? `sí (margen: ${REASON_LABEL[reason]})`
       : 'sí'
     : `no: ${reason ? REASON_LABEL[reason] : 'esperando cuadros seguidos'}`;
-  const header = [`Jugador (el más cercano), elegible: ${status}`];
+  const header = [`Jugador, elegible: ${status}`];
+  if (autoResetInMs !== null) {
+    header.push(`  contador a 0 en ${(autoResetInMs / 1000).toFixed(1)} s si nadie regresa`);
+  }
   if (!step) return header;
   const { state, d, zone, elbows } = step;
   const signed = (n: number): string => (n >= 0 ? '+' : '') + n.toFixed(2);

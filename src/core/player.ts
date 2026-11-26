@@ -23,7 +23,7 @@ export interface PlayerStep {
 
 /**
  * One frame of one player slot. `person` is whoever occupies the slot this frame, or null.
- * Counts only while eligible, and drops the partial cycle when eligibility is lost (SPEC §5).
+ * Counts only while eligible, and drops the partial cycle when eligibility is lost (SPEC §4).
  */
 export function stepPlayer(state: PlayerState, person: Person | null, t: number): PlayerStep {
   const issue = eligibilityIssue(person);

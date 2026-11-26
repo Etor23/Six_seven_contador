@@ -5,7 +5,7 @@ Cada decisión incluye el porqué y qué haría falta para reabrirla.
 ## D1. Web (TypeScript + Vite) en lugar de Python de escritorio
 - **Decisión:** app web que corre localmente en el navegador.
 - **Por qué:** el objetivo final es un juego de competencia que debe correr en cualquier laptop sin instalar nada y con buena interfaz y sonido. Con Python habría que reescribirlo después. Además, el hardware de desarrollo no tiene NVIDIA (ver D2).
-- **Se reabre si:** MediaPipe en navegador no logra detectar bien a 2 jugadores separados en las pruebas de la Fase 0.
+- **Se reabre si:** MediaPipe en navegador no logra seguir bien a la persona y su gesto.
 
 ## D2. MediaPipe Pose Landmarker en lugar de YOLO-pose (Ultralytics)
 - **Decisión:** MediaPipe Tasks Vision, Pose Landmarker.
@@ -13,10 +13,12 @@ Cada decisión incluye el porqué y qué haría falta para reabrirla.
   - La laptop (Ryzen 7 7735U + Radeon integrada) no tiene CUDA. YOLO correría solo en CPU (~15–20 fps). MediaPipe usa la GPU integrada desde el navegador.
   - Ultralytics es **AGPL-3.0**, un riesgo si el juego se usa en eventos o se publica. MediaPipe es Apache 2.0.
   - Da 33 puntos del cuerpo, cada uno con su visibilidad, que es justo lo que necesita el filtro de cara y torso.
-  - La ventaja de YOLO (personas encimadas, seguidor integrado) no aplica: los jugadores están separados y la identidad se decide por lado (D3).
-- **Se reabre si:** MediaPipe confunde a los jugadores o pierde puntos de forma sistemática.
+  - La ventaja de YOLO (personas encimadas, seguidor integrado) no aplica: hay una sola persona (D18).
+- **Se reabre si:** MediaPipe pierde puntos de forma sistemática.
 
 ## D3. Identidad por lado de la pantalla, no por ID de seguimiento
+> **Anulada por D18** (una sola persona).
+
 - **Decisión:** Jugador 1 = mitad izquierda, Jugador 2 = mitad derecha, con una línea central visible.
 - **Por qué:** los IDs de seguimiento se intercambian cuando las personas se acercan o se cruzan, y eso causaría que se roben conteos. Con solo 2 jugadores, el lado es más robusto y no necesita seguidor.
 - **Costo aceptado:** si alguien entra al lado de un jugador que salió antes del reinicio de 5 s, hereda el contador.
@@ -30,9 +32,13 @@ Cada decisión incluye el porqué y qué haría falta para reabrirla.
 - **Se reabre si:** el escenario cambia a jugadores sentados.
 
 ## D6. Zona de juego por tamaño mínimo
+> **Anulada por D18**: no habrá personas detrás y el detector busca una sola pose. Se quitó `playZone`.
+
 - **Por qué:** sin este filtro, cualquier persona al fondo dispararía la regla de "más de 2 personas" y bloquearía el juego todo el tiempo.
 
 ## D7. Una sola regla de anomalías con un solo reloj de 5 s
+> **Anulada por D18.** La reemplaza el reinicio automático de D19, que conserva la idea de los 5 s.
+
 - **Decisión:**
   - `PLAYER_MISSING` y `BLOCKED` congelan ambos contadores.
   - Si se resuelven antes de 5 s, se continúa.
@@ -44,6 +50,8 @@ Cada decisión incluye el porqué y qué haría falta para reabrirla.
   - Un solo reloj evita que una situación mixta (una tercera persona que tapa a un jugador) se alargue para siempre.
 
 ## D8. Cuenta regresiva 3-2-1 antes de contar
+> **Anulada por D18 y D19:** con una sola persona no hace falta emparejar el arranque; se cuenta en cuanto la persona es elegible.
+
 - **Por qué:** sin ella, el primero que aparece en cámara empieza a sumar antes que el otro. Cuesta poco y prepara la versión de competencia.
 
 ## D9. Sin framework de UI (sin React)
@@ -64,9 +72,10 @@ Cada decisión incluye el porqué y qué haría falta para reabrirla.
 - **Se reabre si:** aparecen falsos positivos con un brazo doblado y el otro recto.
 
 ## D14. Fusión de poses duplicadas
-- **Decisión:** dos poses cuyo punto medio entre hombros está a menos de `DUPLICATE_MAX_DISTANCE × ancho de hombros` son la misma persona; se conserva la de mayor visibilidad mínima. Se aplica antes de la zona de juego. Se implementa en la Fase 2.
+- **Decisión:** dos poses cuyo punto medio entre hombros está a menos de `DUPLICATE_MAX_DISTANCE × ancho de hombros` son la misma persona; se conserva la de mayor visibilidad mínima.
+- **Desde D18:** en vivo el detector busca una sola pose y no hay duplicados. La fusión se conserva porque las grabaciones de prueba se hicieron buscando 3 poses y traen poses fantasma; sin ella, `espalda` sube de 2 a 3 conteos falsos.
 - **Por qué:** con una sola persona, MediaPipe entregó a veces 2 o 3 poses encimadas, sobre todo al acercarse a la cámara, pero también de pie y con buena visibilidad, hasta 0.7 s seguidos. Sin fusionarlas, un jugador duplicado dispararía "falta jugador" o el bloqueo por más de 2 personas. Lo aprobó el dueño.
-- **Se reabre si:** dos jugadores reales quedan tan juntos que se fusionan.
+- **Se reabre si:** se vuelve a buscar más de una pose.
 
 ## D15. Telemetría de MediaPipe bloqueada
 - **Decisión:** `index.html` declara la CSP `connect-src 'self'`.
@@ -79,9 +88,24 @@ Cada decisión incluye el porqué y qué haría falta para reabrirla.
 - **Se reabre si:** hace falta excluir giros. La opción estudiada es usar la profundidad (z) de MediaPipe, que mide el giro directamente, pero cambia el formato de grabación.
 
 ## D17. De espaldas se aceptan conteos falsos ocasionales
-- **Decisión:** no se agrega una regla de orientación para espaldas. La grabación de prueba de espaldas contó 2 en 23 s y la prueba acepta hasta 2.
+- **Decisión:** no se agrega una regla de orientación para espaldas. La grabación de prueba de espaldas contó 2–3 en 23 s, según cómo se elige la pose entre las 3 que trae; la prueba acepta hasta 3. Falta regrabarla con `numPoses: 1` para conocer el número real.
 - **Por qué:** lo decidió el dueño: jugar de espaldas no es un caso real. La alternativa estudiada, que sería la que se aplicaría si se reabre, es marcar como no elegible a quien tenga los hombros invertidos en pantalla (hombro izquierdo a la derecha). En los datos separa limpio: de frente nunca pasa y de espaldas pasa en el 90% de los cuadros.
 - **Se reabre si:** los conteos de espaldas aparecen en juego real.
+
+## D18. Una sola persona
+- **Decisión (2026-11-26):** la app detecta y cuenta a **una sola persona**, con su contador arriba de la cabeza. `numPoses: 1`. Se quitan la línea central, la identidad por lado, el bloqueo por más de 2 personas, los estados de ronda y el filtro de gente al fondo.
+- **Por qué:** lo decidió el dueño. No habrá personas detrás de la cámara.
+- **Efectos:** la inferencia sube de ~38 a ~55 fps y desaparecen las poses duplicadas en vivo. Quedan anuladas D3, D6, D7 y D8, y las Fases 3 y 4 originales.
+- **Se reabre si:** vuelve el modo de 2 jugadores. El historial de git conserva el diseño anterior.
+
+## D19. Reinicio del contador y mensajes guía
+- **Decisión:**
+  - El contador vuelve a 0 si **no hay nadie** frente a la cámara durante 5 s (`ABSENT_RESET_MS`). Una persona presente pero no elegible no cuenta como ausente.
+  - La **barra espaciadora** pone el contador en 0 en cualquier momento; la persona sigue elegible.
+  - Sin cuenta regresiva: se cuenta en cuanto la persona es elegible.
+  - Mensajes guía abajo al centro: "Colócate frente a la cámara" sin nadie, y qué corregir cuando la persona no es elegible.
+- **Por qué:** lo decidió el dueño. Pensado para que en un evento cada persona empiece en 0 sin tocar la laptop, y con una tecla para el operador.
+- **Se reabre si:** el reinicio automático borra cuentas de alguien que solo se movió un momento.
 
 ## Riesgos conocidos
 - **Desenfoque de movimiento y cámara a 30 fps:** los jugadores muy rápidos pueden quedar contados de menos. Se mitiga con luz frontal abundante, desactivando la compensación de poca luz de Windows y, a futuro, con una webcam de 60 fps.

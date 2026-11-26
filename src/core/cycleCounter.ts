@@ -53,7 +53,7 @@ export function resetCycle(state: CycleState): CycleState {
   return { ...INITIAL_CYCLE_STATE, count: state.count };
 }
 
-/** Advances the six seven state machine with one frame of one person (SPEC §5). */
+/** Advances the six seven state machine with one frame of one person (SPEC §4). */
 export function stepCycle(state: CycleState, person: Person, t: number): CycleStep {
   const d = wristSignal(person);
   const zone = zoneOf(d);
