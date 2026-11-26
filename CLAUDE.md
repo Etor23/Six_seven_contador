@@ -1,10 +1,13 @@
 # Contador 67 (Six Seven)
 
-App web que usa la webcam para detectar a **una sola persona** de pie y contar cuántos "six seven" (gesto 6-7) hace, con un contador arriba de su cabeza. **Solo detecta y cuenta.**
+App web que usa la webcam para detectar a **una sola persona** de pie y contar cuántos "six seven" (gesto 6-7) hace, con un contador arriba de su cabeza.
+
+Sobre ese contador se construye un **juego en línea**: cuentas, amigos y batallas de 60 s entre dos jugadores, cada uno con su laptop y su cámara (D20). El modo de una persona se conserva como **Práctica**.
 
 Lee estos documentos antes de implementar algo:
-- `docs/SPEC.md`: reglas funcionales (qué debe hacer). Es la fuente de verdad.
-- `docs/ARCHITECTURE.md`: capas, módulos, tipos de datos y parámetros iniciales.
+- `docs/SPEC.md`: reglas funcionales del conteo (qué debe hacer). Es la fuente de verdad.
+- `docs/ARCHITECTURE.md`: capas, módulos, tipos de datos y parámetros iniciales del conteo.
+- `docs/plans/`: planes del juego en línea (cuentas, amigos, tiempo real, batallas, interfaces, seguridad, despliegue). Empieza por `00-vision-general.md`.
 - `docs/DECISIONS.md`: por qué se eligió cada cosa. No reabras estas decisiones sin preguntar.
 - `docs/ROADMAP.md`: fases y criterios de aceptación. **Trabaja solo en la fase actual.**
 
@@ -13,7 +16,7 @@ Lee estos documentos antes de implementar algo:
 - **@mediapipe/tasks-vision → Pose Landmarker** (modelo `full`, delegate `GPU`, `runningMode: VIDEO`, `numPoses: 1`).
 - **Canvas 2D** para video, esqueleto, contador y mensajes.
 - **Vitest** para la lógica pura.
-- Sin backend, sin base de datos, sin cuentas. Todo corre local en el navegador.
+- **Modo en línea (D20):** Vercel (página + API en Vercel Functions con Hono) y Supabase (Postgres, Auth, Realtime), los dos en plan gratuito. Drizzle ORM y Zod. La detección y el conteo siguen corriendo en el navegador; el video nunca sale de la laptop.
 - Navegadores de referencia: Chrome y Edge de escritorio.
 
 ## Hardware objetivo (no lo olvides al optimizar)
@@ -32,15 +35,18 @@ Lee estos documentos antes de implementar algo:
 ## Reglas de trabajo
 - **La lógica es pura:** `src/core/**` no puede importar nada del DOM, de MediaPipe ni de la cámara. Recibe datos normalizados y devuelve estado. Todo lo de `core` lleva pruebas.
 - **MediaPipe solo se toca en el adaptador** (`src/detection/`). El resto del código usa el tipo propio `Person` (ver ARCHITECTURE).
-- **Todos los umbrales y tiempos viven en `src/config.ts`.** Nada de números mágicos en la lógica.
+- **Todos los umbrales y tiempos viven en `src/config.ts`.** Nada de números mágicos en la lógica. Las reglas de la partida, que comparten cliente y servidor, viven en `shared/gameRules.ts` y `src/config.ts` las reexporta; los límites del servidor, en `server/config.ts`.
 - **El tiempo siempre viene como parámetro** (timestamp del cuadro). Nunca uses `Date.now()` dentro de `core`, para que las pruebas sean deterministas.
 - Código e identificadores en **inglés**; textos visibles al usuario en **español**.
-- El modelo `.task` y los archivos WASM de MediaPipe se sirven **localmente** desde `public/` (debe funcionar sin internet en un evento).
+- El modelo `.task` y los archivos WASM de MediaPipe se sirven desde `public/`, nunca desde un CDN (Práctica debe funcionar sin internet con `npm run dev`).
+- **Lo que decide en el juego en línea también es puro:** partida, cola, invitaciones y amistades viven en `shared/`, reciben el tiempo como parámetro y llevan pruebas. `server/` solo carga, llama a esa lógica, guarda y avisa.
+- **Claves secretas** (`SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`) solo en el servidor: nunca con prefijo `VITE_` ni en el repositorio.
 - Antes de dar algo por terminado: `npm run typecheck` y `npm test` en verde.
 - Si una regla de `SPEC.md` es ambigua o choca con la realidad (rendimiento, precisión), **pregunta antes de inventar comportamiento**.
 
 ## Fuera de alcance (no implementar)
-- Más de una persona (D18).
+- Más de una persona por cámara (D18).
 - Reconocimiento de gestos estáticos (puño, palma, etc.).
 - Reconocimiento facial / reidentificación de personas.
-- Tiempo límite, ganador, sonido, leaderboard (ver ROADMAP, "Después").
+- Sonido, leaderboard global (ver ROADMAP, "Después").
+- Ver la cámara del rival: pendiente, ver `docs/plans/10-camara-del-rival.md`.

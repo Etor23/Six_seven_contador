@@ -107,6 +107,28 @@ Cada decisión incluye el porqué y qué haría falta para reabrirla.
 - **Por qué:** lo decidió el dueño. Pensado para que en un evento cada persona empiece en 0 sin tocar la laptop, y con una tecla para el operador.
 - **Se reabre si:** el reinicio automático borra cuentas de alguien que solo se movió un momento.
 
+## D20. Juego en línea con Vercel + Supabase
+- **Decisión (2026-11-26):** sobre el contador se construye un juego en línea de dos jugadores, cada uno con su laptop. Vercel sirve la página y la API (árbitro); Supabase da Postgres, Auth y Realtime. Las dos en plan gratuito. Detalle en `docs/plans/`.
+- **Por qué:** lo decidió el dueño; es un proyecto escolar y debe ser gratis. Vercel solo no basta: en el plan gratuito sus WebSockets se cortan a los 5 min y las funciones no comparten memoria, así que la cola, las partidas y el tiempo real no pueden vivir solo ahí. Supabase da el tiempo real administrado y la base de datos. Se descartó un servidor Node en Render porque su plan gratuito se duerme tras 15 min.
+- **Efectos:** se quita la regla "sin backend, sin base de datos, sin cuentas" (era para enfocar la primera etapa en el conteo). D11 queda solo para Práctica: el modo en línea necesita internet. D15 se amplía: `connect-src` permite el propio sitio y el proyecto de Supabase; la telemetría de MediaPipe sigue bloqueada. El conteo sigue en el navegador y el video nunca sale de la laptop.
+- **Se reabre si:** los límites gratuitos no alcanzan, o se quiere la cámara del rival (ver `docs/plans/10-camara-del-rival.md`).
+
+## D21. Cuentas con nombre de usuario y contraseña
+- **Decisión:** registro con usuario y contraseña (Supabase Auth, con un correo interno que nadie ve). Sin recuperación por correo.
+- **Por qué:** lo decidió el dueño. Sin contraseña, cualquiera podría entrar como otra persona.
+
+## D22. Todas las batallas suman al perfil
+- **Decisión:** las batallas entre amigos y las aleatorias suman al perfil. Se guardan victorias, derrotas y empates.
+- **Por qué:** lo decidió el dueño.
+
+## D23. Abandono: la partida sigue para el que se queda
+- **Decisión:** si un jugador sale o pierde la conexión más de 10 s durante la partida, su conteo se congela en el último valor aceptado. El otro jugador ve un aviso pequeño ("Tu rival abandonó") y **sigue jugando hasta el final de los 60 s**. **Quien abandona nunca gana:**
+  - Si el que se quedó hizo **más** que el conteo congelado, gana.
+  - Si hizo **lo mismo o menos**, es **empate**.
+- **Por qué:** lo decidió el dueño. Salir nunca da ventaja: el que se va ya no puede sumar ni ganar, y el que se queda gana si supera lo que el otro dejó.
+- **Se reabre si:** se quiere que abandonar cuente siempre como derrota (el que se queda ganaría aunque haga menos). Es una línea en `shared/matchResult.ts`.
+- Antes del "¡YA!", salir sigue cancelando la partida sin sumar a nadie.
+
 ## Riesgos conocidos
 - **Desenfoque de movimiento y cámara a 30 fps:** los jugadores muy rápidos pueden quedar contados de menos. Se mitiga con luz frontal abundante, desactivando la compensación de poca luz de Windows y, a futuro, con una webcam de 60 fps.
 - **Caída a 15 fps con poca luz:** el programa siempre mide y muestra los fps reales y avisa si bajan de 25.

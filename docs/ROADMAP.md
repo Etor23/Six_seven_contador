@@ -51,8 +51,106 @@ Trabaja **una fase a la vez**. Una fase termina cuando cumple todos sus criterio
 - [ ] Prueba manual: sin nadie aparece "Colócate frente a la cámara"; al acercarse hasta perder la cadera aparece "Aléjate un poco: no se ve tu cadera".
 - [ ] Regrabar `espalda` con `numPoses: 1` para conocer los conteos falsos reales (D17).
 
+---
+
+# Juego en línea (D20)
+
+> **2026-11-26:** sobre el contador se construye un juego en línea de dos jugadores con Vercel + Supabase. Los planes detallados están en `docs/plans/`; cada fase dice cuáles leer. El modo de una persona se conserva como **Práctica** y no debe cambiar de comportamiento.
+
+Además de `npm run typecheck` y `npm test` en verde, **cada fase en línea termina desplegada en Vercel** y con la lista de chequeo manual del Plan 09 §5 en dos navegadores o dos laptops.
+
+Cada fase se puede trabajar en un chat aparte. Mensaje sugerido para abrirlo:
+> Implementa la Fase N según los planes que indica `docs/ROADMAP.md`. Lee primero `CLAUDE.md` y `docs/plans/00-vision-general.md`. Solo esta fase.
+
+## Fase 4 — Base en línea: Vercel, Supabase y cuentas
+**Planes:** 09 (despliegue y pruebas), 01 (cuentas), 07 (pantallas de la Fase 4).
+- Proyectos de Supabase (desarrollo y producción) y de Vercel conectado al repositorio.
+- `api/index.ts` + `server/app.ts` (Hono), `vercel.json`, `npm run dev:api` y proxy de Vite.
+- `shared/username.ts`, tabla `profiles`, registro, login y logout con usuario y contraseña (D21).
+- Pruebas de la API con PGlite.
+- Pantallas: router, Bienvenida, Registro, Entrar, Inicio básico, Perfil, Práctica.
+
+**Criterios de aceptación**
+- [ ] La URL de Vercel abre Práctica con HTTPS y cámara, y cuenta igual que en local.
+- [ ] `GET /api/health` responde en producción.
+- [ ] Me registro como `Pepe_67`; `pepe_67` da "Ese nombre ya está ocupado".
+- [ ] Recargo y sigo con sesión; al cerrarla, ya no.
+- [ ] Con la clave pública, desde la consola, no se puede escribir en `profiles` (RLS).
+- [ ] Ninguna clave secreta en el repositorio ni en `dist/`.
+- [ ] `npm test` pasa sin internet.
+
+## Fase 5 — Tiempo real y reloj
+**Planes:** 03 (conexión en línea), 07 (`connectionBanner`, punto de en línea).
+- Canales privados de Supabase Realtime: `user:<id>`, `lobby` (presencia), `match:<id>`, con sus reglas de acceso.
+- `server/realtime/notify.ts`, `GET /api/time`, `shared/clockSync.ts`.
+- Reconexión y recuperar el estado por la API al volver.
+
+**Criterios de aceptación**
+- [ ] No puedo escuchar canales ajenos ni publicar en `user:<id>` desde la consola.
+- [ ] Con el reloj de Windows adelantado 1 minuto, el desfase calculado sale correcto (±50 ms).
+- [ ] Apago el wifi 5 s: al volver, la app se pone al día sola.
+- [ ] Otro usuario me ve en línea al entrar y fuera de línea pocos segundos después de cerrar la pestaña.
+
+## Fase 6 — Batallas
+**Planes:** 04 (batallas), 06 (cliente de juego), 07 (Revisión de cámara, Batalla, Resultados), 08 (`scoreValidator`).
+- `shared/gameRules.ts`, `shared/matchMachine.ts`, `shared/matchResult.ts`, `shared/scoreValidator.ts`.
+- Tabla `matches`, rutas de la partida con bloqueo de fila y plazos.
+- `stepSession` con `autoReset: false`, `src/core/match.ts`, `scoreReporter.ts`, `gameLoop.ts`, `cameraService.ts`, `battleController.ts`, `battleHud.ts`.
+- Abandono según D23: la partida sigue para el que se queda y quien abandona nunca gana.
+- Partida forzada solo en desarrollo (`POST /api/dev/match`) para probar sin cola ni amigos.
+
+**Criterios de aceptación**
+- [ ] En dos laptops, el 3-2-1 y el "¡YA!" salen al mismo tiempo a simple vista.
+- [ ] El conteo del rival se ve con menos de 1 s de retraso; a los 60 s los dos ven el mismo resultado.
+- [ ] Six sevens hechos durante el 3-2-1 o después del final no cuentan.
+- [ ] 15 contra 15 es empate y los dos suman un empate.
+- [ ] Recargar a media partida vuelve a la partida con mi conteo.
+- [ ] El rival abandona con 12: me sale el aviso, sigo hasta los 60 s; con 13 o más gano, con 12 o menos empate.
+- [ ] Práctica funciona igual que antes y los fps de inferencia en partida no bajan más de 2.
+
+## Fase 7 — Batalla aleatoria
+**Planes:** 05 (parte B: cola), 07 (botón Batalla aleatoria, Buscando rival).
+- `shared/userActivity.ts`, `shared/queueRules.ts`, tabla `queue_entries`, emparejamiento con candado y latido.
+
+**Criterios de aceptación**
+- [ ] Dos personas pulsan "Batalla aleatoria" y en menos de 2 s les sale su rival.
+- [ ] Cancelar o cerrar la pestaña saca de la cola (a más tardar en 15 s).
+- [ ] Con tres personas, se emparejan las dos primeras y la tercera sigue esperando.
+- [ ] La victoria se suma al perfil.
+
+## Fase 8 — Amigos y retos
+**Planes:** 02 (amigos), 05 (parte A: invitaciones), 07 (Buscar, Amigos, ventanas de invitación, Retar, Revancha).
+- `shared/friendRules.ts`, `shared/inviteRules.ts`, tablas `friend_requests`, `friendships`, `battle_invites`.
+- Avisos en vivo de solicitudes y retos.
+
+**Criterios de aceptación**
+- [ ] Busco "pe", mando solicitud, le llega en vivo, acepta y nos vemos en la lista con el punto de en línea.
+- [ ] Solicitudes cruzadas quedan como amistad sin duplicados; un rechazo bloquea reenviar por 24 h.
+- [ ] Reto a un amigo, acepta y empieza la partida; si no responde en 30 s, caduca.
+- [ ] No puedo retar a un amigo en partida; si estoy en cola y acepto un reto, salgo de la cola.
+- [ ] La batalla entre amigos suma al perfil igual que una aleatoria (D22).
+
+## Fase 9 — Endurecimiento
+**Planes:** 08 (seguridad y trampas).
+- Límites contra spam (`rate_limits`), partidas marcadas `flagged`, borrar cuenta, palabras prohibidas en nombres.
+- Revisión de seguridad completa.
+
+**Criterios de aceptación**
+- [ ] `POST /score { count: 500 }` a los 5 s queda recortado y la partida marcada.
+- [ ] Un `score` falso por el canal `match:<id>` no cambia el resultado.
+- [ ] Los límites de la tabla del Plan 08 §4 se cumplen.
+- [ ] En la red del navegador solo hay peticiones al propio sitio y a Supabase.
+
+## Fase 10 (opcional) — Ver al rival
+**Planes:** 10 (cámara del rival). Primero el esqueleto del rival; el video con WebRTC solo si hace falta.
+
+**Criterios de aceptación**
+- [ ] Veo el esqueleto del rival moverse con menos de medio segundo de retraso.
+- [ ] Con el recuadro activo, los fps de inferencia no bajan más de 2.
+- [ ] Si falla, la partida sigue igual.
+
 ## Después (no implementar todavía)
-- Tiempo límite, pantalla de resultados.
 - Sonido y animaciones.
-- Leaderboard local.
+- Leaderboard global.
+- Recuperar la contraseña.
 - Soporte para webcam de 60 fps y calibración automática de umbrales.
